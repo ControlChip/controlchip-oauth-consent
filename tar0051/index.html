@@ -23,12 +23,31 @@ code{word-break:break-all;font-size:12px}section{margin-top:20px}
 <section id="login" hidden>
 <h2>Entrar com sua conta oficial</h2>
 <p>Use o e-mail pessoal já vinculado ao Supabase Auth da ControlChip. Nenhuma senha ou código deve ser enviado ao ChatGPT.</p>
+<form id="password-login" method="post">
+<label for="password-email">E-mail para entrar com senha</label>
+<input required type="email" id="password-email" autocomplete="username">
+<label for="password">Senha</label>
+<input required type="password" id="password" autocomplete="current-password">
+<div class="actions"><button id="sign-in" type="submit">Entrar com senha</button></div>
+</form>
+<h2>Entrar com código por e-mail</h2>
 <form id="send"><label for="email">E-mail</label><input required type="email" id="email" autocomplete="email">
 <div class="actions"><button type="submit">Enviar autenticação</button></div></form>
 <form id="verify"><label for="otp">Código numérico recebido, se houver</label>
 <input id="otp" type="text" autocomplete="one-time-code" inputmode="numeric">
 <div class="actions"><button type="submit" class="secondary">Validar código</button></div></form>
 <p class="muted">Se receber um link, abra-o no mesmo navegador e retorne a esta página. Se a sessão estiver antiga, saia e autentique-se novamente.</p>
+</section>
+<section id="password-settings" hidden>
+<h2>Definir nova senha</h2>
+<p id="password-account" class="muted"></p>
+<form id="password-update" method="post">
+<label for="new-password">Nova senha</label>
+<input required type="password" id="new-password" autocomplete="new-password">
+<label for="confirm-password">Confirme a nova senha</label>
+<input required type="password" id="confirm-password" autocomplete="new-password">
+<div class="actions"><button id="save-password" type="submit">Salvar e verificar a senha</button></div>
+</form>
 </section>
 <section id="consent" hidden>
 <h2>Confira antes de decidir</h2>
@@ -48,11 +67,11 @@ import {createClient} from "https://esm.sh/@supabase/supabase-js@2.119.2?bundle"
 const supabase=createClient("https://oelprjjqsdhgzjrxxnfy.supabase.co","sb_publishable_kS5V78LeIxqCQjPEq-oU0Q_7OQKU_bG",{
 auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:true,flowType:"pkce"}});
 const el=(id)=>document.getElementById(id);
-const status=el("status");let intent=null,busy=false,done=false;
+const status=el("status");let intent=null,busy=false,done=false,passwordUser=null;
 function show(id,value){el(id).hidden=!value}
 function msg(v,error=false){status.textContent=v;status.classList.toggle("error",error)}
 function safeText(v){return typeof v==="string"?v:String(v??"")}
-function setBusy(value){busy=value;for(const id of ["yes","no","logout"])el(id).disabled=value}
+function setBusy(value){busy=value;for(const id of ["yes","no","logout","sign-in","save-password"])el(id).disabled=value}
 function renderScope(s){
  const fields=[
  ["Tarefa",s.codigo_tarefa],["Perfil",s.perfil_leitura],["Finalidade",s.escopo],
@@ -68,9 +87,15 @@ function renderScope(s){
  el("scope").append(ul);
 }
 async function load(){
- msg("Verificando sessão pessoal...");show("login",false);show("consent",false);show("result",false);
+ msg("Verificando sessão pessoal...");show("login",false);show("consent",false);show("result",false);show("password-settings",false);passwordUser=null;
  const {data:{user},error}=await supabase.auth.getUser();
  if(error||!user){show("login",true);msg("Autentique-se para conferir a proposta da TAR-0051.");return}
+ if(user.email){
+  passwordUser={id:user.id,email:user.email};
+  el("password-account").textContent="Conta autenticada: "+user.email;
+  el("password-email").value=user.email;
+  show("password-settings",true);
+ }
  msg("Validando o escopo com o servidor...");
  const {data,error:prepError}=await supabase.rpc("cc_t119_pessoal_preparar");
  if(prepError||!data?.ok){
@@ -82,6 +107,53 @@ async function load(){
  el("identity").textContent="Usuário autenticado: "+safeText(user.email||"conta verificada");
  show("consent",true);msg("Leia o escopo completo e escolha CONFIRMAR ou RECUSAR.");
 }
+el("password-login").addEventListener("submit",async e=>{
+ e.preventDefault();
+ if(busy)return;
+ setBusy(true);msg("Verificando e-mail e senha...");
+ const email=el("password-email").value.trim();
+ const password=el("password").value;
+ el("password").value="";
+ try{
+  const {error}=await supabase.auth.signInWithPassword({email,password});
+  if(error){msg("Não foi possível entrar com esse e-mail e senha.",true);return}
+  await load();
+ }catch{msg("Não foi possível concluir a verificação da sessão.",true)}
+ finally{setBusy(false)}
+});
+el("password-update").addEventListener("submit",async e=>{
+ e.preventDefault();
+ if(busy||!passwordUser)return;
+ const account=passwordUser;
+ const password=el("new-password").value;
+ const confirmation=el("confirm-password").value;
+ el("new-password").value="";
+ el("confirm-password").value="";
+ if(!password||password!==confirmation){msg("Digite a mesma nova senha nos dois campos.",true);return}
+ setBusy(true);msg("Atualizando a senha da conta autenticada...");
+ let updated=false;
+ try{
+  const {data:{user},error:sessionError}=await supabase.auth.getUser();
+  if(sessionError||user?.id!==account.id||user.email!==account.email){
+   show("password-settings",false);msg("A sessão mudou. Recarregue a página e confira a conta autenticada.",true);return;
+  }
+  const {error}=await supabase.auth.updateUser({password});
+  if(error){
+   msg(error.code==="weak_password"?"A senha não atende às regras do projeto. Escolha outra senha.":"O Supabase não aceitou a atualização da senha.",true);return;
+  }
+  updated=true;
+  intent=null;
+  show("consent",false);
+  show("password-settings",false);
+  const {data,error:loginError}=await supabase.auth.signInWithPassword({email:account.email,password});
+  if(loginError||data.user?.id!==account.id||!data.session)throw new Error("password_verification_failed");
+  show("login",false);
+  msg("Senha atualizada e login com e-mail e senha verificado. Recarregue a página para voltar à autorização.");
+ }catch{
+  if(updated)show("login",true);
+  msg(updated?"Senha atualizada. Use Entrar com senha para concluir a verificação.":"Não foi possível confirmar a atualização da senha.",true);
+ }finally{setBusy(false)}
+});
 el("send").addEventListener("submit",async e=>{
  e.preventDefault();if(busy)return;setBusy(true);msg("Enviando autenticação...");
  try{const email=el("email").value.trim();if(!email)throw new Error("E-mail necessário");
