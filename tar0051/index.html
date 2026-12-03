@@ -1,0 +1,121 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><title>ControlChip | autorização pessoal TAR-0051</title><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://esm.sh https://*.esm.sh; style-src 'unsafe-inline'; connect-src https://oelprjjqsdhgzjrxxnfy.supabase.co https://esm.sh https://*.esm.sh; img-src 'self' data:; form-action 'self'; base-uri 'none'">
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;color-scheme:light}
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#142436;padding:32px 12px}
+main{max-width:660px;margin:auto;border:1px solid #d9e2ee;background:#fff;border-radius:14px;padding:26px;box-shadow:0 12px 32px #0d244019}
+h1{font-size:23px;margin:0 0 8px}h2{font-size:18px;margin:0 0 9px}
+p,li{line-height:1.45}label{display:block;margin:16px 0 6px;font-weight:600}
+input{width:100%;max-width:450px;padding:12px;border:1px solid #acbbce;border-radius:9px;font:inherit}
+button{font:inherit;font-weight:600;padding:11px 16px;border:0;border-radius:9px;background:#1559a4;color:#fff;cursor:pointer}
+button.secondary{background:#e7edf5;color:#223b52}button.warn{background:#953d2c}button:disabled{opacity:.5;cursor:default}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin:18px 0}
+.muted{font-size:14px;color:#607184}#status{border-radius:9px;padding:13px;background:#edf5fc}
+#status.error{background:#fff0e9;color:#832a16}
+#scope{line-height:1.7;padding:13px;background:#f4f7fb;border-radius:8px}
+code{word-break:break-all;font-size:12px}section{margin-top:20px}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1>ControlChip — autorização pessoal</h1>
+<p class="muted">TAR-0051 • Consentimento específico de uma missão documental. Esta página não ativa o WhatsApp nem inicia nenhuma missão.</p>
+<p id="status" role="status">Verificando sessão...</p>
+<section id="login" hidden>
+<h2>Entrar com sua conta oficial</h2>
+<p>Use o e-mail pessoal já vinculado ao Supabase Auth da ControlChip. Nenhuma senha ou código deve ser enviado ao ChatGPT.</p>
+<form id="send"><label for="email">E-mail</label><input required type="email" id="email" autocomplete="email">
+<div class="actions"><button type="submit">Enviar autenticação</button></div></form>
+<form id="verify"><label for="otp">Código numérico recebido, se houver</label>
+<input id="otp" type="text" autocomplete="one-time-code" inputmode="numeric">
+<div class="actions"><button type="submit" class="secondary">Validar código</button></div></form>
+<p class="muted">Se receber um link, abra-o no mesmo navegador e retorne a esta página. Se a sessão estiver antiga, saia e autentique-se novamente.</p>
+</section>
+<section id="consent" hidden>
+<h2>Confira antes de decidir</h2>
+<p id="identity" class="muted"></p>
+<div id="scope"></div>
+<p class="muted">A confirmação registra autorização pessoal auditável por prazo limitado. NÃO libera automaticamente workflow, ferramentas adicionais ou operações comerciais.</p>
+<p class="muted">Digest SHA-256 do escopo: <code id="digest"></code></p>
+<p class="muted">Prazo da proposta: <span id="expiry"></span></p>
+<div class="actions"><button type="button" id="yes">CONFIRMAR TAR-0051</button>
+<button type="button" id="no" class="warn">RECUSAR</button>
+<button type="button" id="logout" class="secondary">Sair / trocar conta</button></div>
+</section>
+<section id="result" hidden><h2>Decisão registrada</h2><p id="final"></p>
+<p class="muted">O Diretor poderá consultar o ID da autorização no banco institucional. Não é necessário enviar comprovantes por chat.</p></section>
+</main><script type="module">
+import {createClient} from "https://esm.sh/@supabase/supabase-js@2.119.2?bundle";
+const supabase=createClient("https://oelprjjqsdhgzjrxxnfy.supabase.co","sb_publishable_kS5V78LeIxqCQjPEq-oU0Q_7OQKU_bG",{
+auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:true,flowType:"pkce"}});
+const el=(id)=>document.getElementById(id);
+const status=el("status");let intent=null,busy=false,done=false;
+function show(id,value){el(id).hidden=!value}
+function msg(v,error=false){status.textContent=v;status.classList.toggle("error",error)}
+function safeText(v){return typeof v==="string"?v:String(v??"")}
+function setBusy(value){busy=value;for(const id of ["yes","no","logout"])el(id).disabled=value}
+function renderScope(s){
+ const fields=[
+ ["Tarefa",s.codigo_tarefa],["Perfil",s.perfil_leitura],["Finalidade",s.escopo],
+ ["Modelo",s.modelo],["Ferramentas",Array.isArray(s.ferramentas)?s.ferramentas.join(", "):""],
+ ["Máximo de missões",s.max_missoes],["Máximo de turnos",s.max_turnos],
+ ["Máximo de chamadas",s.max_chamadas],["Máximo de disparos",s.max_disparos],
+ ["Teto da missão (USD)",s.teto_usd],["Ativar WhatsApp",s.whatsapp_ativar?"SIM":"NÃO"],
+ ["Executar TAR-0050",s.tar0050_executar?"SIM":"NÃO"],
+ ["Alterar dados comerciais",s.modificacao_comercial?"SIM":"NÃO"]];
+ el("scope").replaceChildren();
+ const ul=document.createElement("ul");for(const [k,v] of fields){
+ const li=document.createElement("li");li.textContent=k+": "+safeText(v);ul.append(li)}
+ el("scope").append(ul);
+}
+async function load(){
+ msg("Verificando sessão pessoal...");show("login",false);show("consent",false);show("result",false);
+ const {data:{user},error}=await supabase.auth.getUser();
+ if(error||!user){show("login",true);msg("Autentique-se para conferir a proposta da TAR-0051.");return}
+ msg("Validando o escopo com o servidor...");
+ const {data,error:prepError}=await supabase.rpc("cc_t119_pessoal_preparar");
+ if(prepError||!data?.ok){
+  show("login",true);msg("Sessão não elegível, antiga ou autorização já emitida. Saia e entre novamente se necessário.",true);return}
+ intent=data;
+ renderScope(data.escopo);
+ el("digest").textContent=safeText(data.digest);
+ el("expiry").textContent=new Date(data.expira_em).toLocaleString("pt-BR");
+ el("identity").textContent="Usuário autenticado: "+safeText(user.email||"conta verificada");
+ show("consent",true);msg("Leia o escopo completo e escolha CONFIRMAR ou RECUSAR.");
+}
+el("send").addEventListener("submit",async e=>{
+ e.preventDefault();if(busy)return;setBusy(true);msg("Enviando autenticação...");
+ try{const email=el("email").value.trim();if(!email)throw new Error("E-mail necessário");
+ const {error}=await supabase.auth.signInWithOtp({email,options:{
+   shouldCreateUser:false,emailRedirectTo:location.origin+location.pathname}});
+ if(error)throw error;
+ msg("Verifique seu e-mail. Se receber um código, valide abaixo. Se receber um link, abra no mesmo navegador.");
+ }catch{msg("Não foi possível enviar a autenticação.",true)}finally{setBusy(false)}
+});
+el("verify").addEventListener("submit",async e=>{
+ e.preventDefault();if(busy)return;setBusy(true);msg("Verificando código...");
+ try{const email=el("email").value.trim(),token=el("otp").value.trim();
+ if(!email||!token)throw new Error("Dados ausentes");
+ const {error}=await supabase.auth.verifyOtp({email,token,type:"email"});
+ if(error)throw error;await load();
+ }catch{msg("Código não aceito ou sessão não validada.",true)}finally{el("otp").value="";setBusy(false)}
+});
+async function decide(action){
+ if(!intent||busy||done)return;
+ setBusy(true);msg("Registrando decisão pessoal...");
+ try{
+ const {data,error}=await supabase.rpc("cc_t119_pessoal_decidir",{
+  p_intent:intent.intent_id,p_digest:intent.digest,p_decisao:action,p_request:crypto.randomUUID()});
+ if(error||!data?.ok||data.status!==action)throw new Error("decision_failed");
+ done=true;show("consent",false);show("result",true);
+ el("final").textContent=action==="CONFIRMAR"?
+  "Autorização pessoal confirmada. ID V2: "+safeText(data.aprovacao_v2_id):
+  "Proposta recusada. Nenhuma autorização operacional foi criada.";
+ msg("Decisão registrada. Nenhum workflow foi iniciado.");
+ }catch{msg("Decisão não concluída. Ela pode ter expirado ou sido registrada anteriormente. Não repita a confirmação sem conferir o estado institucional.",true)}
+ finally{setBusy(false)}
+}
+el("yes").addEventListener("click",()=>decide("CONFIRMAR"));
+el("no").addEventListener("click",()=>decide("RECUSAR"));
+el("logout").addEventListener("click",async()=>{await supabase.auth.signOut();intent=null;done=false;await load()});
+load().catch(()=>msg("Não foi possível validar a sessão.",true));
+</script></body></html>
