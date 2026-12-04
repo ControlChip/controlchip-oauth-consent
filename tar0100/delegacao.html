@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>ControlChip | Delegação pessoal TAR-0100</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://esm.sh https://*.esm.sh; style-src 'unsafe-inline'; connect-src https://oelprjjqsdhgzjrxxnfy.supabase.co https://esm.sh https://*.esm.sh; base-uri 'none'; form-action 'none'">
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;color-scheme:light}
+*{box-sizing:border-box}body{background:#f4f6fb;color:#15283e;margin:0;padding:24px 12px}
+main{max-width:680px;margin:auto;background:white;padding:26px;border-radius:13px;border:1px solid #dce4ed}
+h1{font-size:24px}h2{font-size:18px}p,li{line-height:1.5}
+.muted{font-size:14px;color:#536477}.warn{color:#932d25}
+input{width:100%;padding:12px;border:1px solid #9faebe;border-radius:8px;font:inherit}
+button{font:inherit;border:0;background:#155eae;color:white;padding:11px 17px;margin-top:12px;border-radius:8px;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+#state{padding:10px;border-radius:7px;background:#f0f4f8}
+dl{display:grid;grid-template-columns:130px 1fr;gap:10px}
+dt{font-weight:bold}dd{margin:0;overflow-wrap:anywhere}code{overflow-wrap:anywhere}
+[hidden]{display:none!important}
+</style>
+</head>
+<body><main>
+<h1>TAR-0100 — Aprovação pessoal da delegação</h1>
+<p class="muted">Procedimento adicional ao consentimento PES-001. Esta confirmação não inicia uma missão, não ativa o motor e não amplia ferramentas. Requer intenção previamente autorizada e sessão pessoal Supabase PROD.</p>
+<p id="state" role="status">Verificando autenticação pessoal...</p>
+<p id="identity" class="muted"></p>
+<section id="need-login" hidden>
+<p>É necessária autenticação pessoal direta no Supabase PROD. Entre pela interface de consentimento já publicada e retorne aqui com a sessão válida.</p>
+<a href="./index.html">Abrir a página de autenticação TAR-0100</a>
+</section>
+<section id="form" hidden>
+<h2>Consultar intenção operacional existente</h2>
+<label for="intent">ID da intenção autorizada (UUID)</label>
+<input id="intent" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="36" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+<button id="lookup" type="button">Consultar intenção</button>
+</section>
+<section id="review" hidden>
+<h2>Confira todos os dados antes de aprovar</h2>
+<dl>
+<dt>Tarefa</dt><dd id="codigo"></dd>
+<dt>Objetivo exato</dt><dd id="objetivo"></dd>
+<dt>Modo</dt><dd id="modo"></dd>
+<dt>Limites</dt><dd id="limites"></dd>
+<dt>Expiração</dt><dd id="expira"></dd>
+<dt>Resumo SHA-256</dt><dd><code id="digest"></code></dd>
+</dl>
+<p class="warn">Aprovar autoriza apenas esta delegação pessoal de escopo restrito, condicionada às demais verificações institucionais. Revogação e execução continuam por mecanismos oficiais.</p>
+<button id="approve" type="button">APROVAR ESTA DELEGAÇÃO TAR-0100</button>
+</section>
+<section id="done" hidden><h2>Decisão pessoal registrada</h2><p id="receipt"></p></section>
+</main>
+<script type="module">
+import {createClient} from "https://esm.sh/@supabase/supabase-js@2.119.2?bundle";
+const client=createClient("https://oelprjjqsdhgzjrxxnfy.supabase.co","sb_publishable_kS5V78LeIxqCQjPEq-oU0Q_7OQKU_bG",{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:false}});
+const $=id=>document.getElementById(id);
+const show=(id,v)=>{$(id).hidden=!v};
+let busy=false, selected=null;
+function status(msg,isError=false){$("state").textContent=msg;$("state").className=isError?"warn":""}
+function guard(d,id){
+ return d && d.ok===true && d.id===id && d.codigo==="TAR-0100" &&
+  d.autorizacao==="ROTINA_DELEGADA" && d.modo==="OPENAI" &&
+  Number(d.limite_turnos)===4 && Number(d.limite_missoes)===1 &&
+  Number(d.teto_usd)===0.08 && d.revogado===false && d.aprovado===false &&
+  d.estado==="AGUARDANDO_DELEGACAO_INICIAL" && typeof d.objetivo==="string" &&
+  d.objetivo.length>=20 && d.objetivo.length<=500 &&
+  /^[0-9a-f]{64}$/.test(d.digest||"") && Date.parse(d.expira_em)>Date.now()+30000;
+}
+function resetReview(){selected=null;show("review",false);$("approve").disabled=true}
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+async function loggedIn(){
+ const {data:{user},error}=await client.auth.getUser();
+ if(error||!user){show("need-login",true);show("form",false);status("Sem sessão pessoal autenticada.",true);return false;}
+ $("identity").textContent="Usuário autenticado: "+(user.email||"conta oficial");
+ show("need-login",false);show("form",true);status("Sessão pessoal encontrada. Consulte apenas uma intenção autorizada.");return true;
+}
+$("lookup").addEventListener("click",async()=>{
+ if(busy)return;
+ resetReview();show("done",false);
+ const id=$("intent").value.trim().toLowerCase();
+ if(!uuid.test(id)){status("Informe o UUID válido da intenção autorizada.",true);return}
+ busy=true;$("lookup").disabled=true;
+ try{
+  if(!await loggedIn())return;
+  const {data,error}=await client.rpc("cc_t105_cont_grant_consultar",{p_id:id});
+  if(error||!guard(data,id))throw Error("delegacao_invalida");
+  selected={id,digest:data.digest,expira:data.expira_em,objetivo:data.objetivo};
+  $("codigo").textContent=data.codigo;
+  $("objetivo").textContent=data.objetivo;
+  $("modo").textContent="ROTINA_DELEGADA / somente leitura";
+  $("limites").textContent="1 missão; 4 turnos; teto institucional restrito";
+  $("expira").textContent=new Date(data.expira_em).toLocaleString("pt-BR");
+  $("digest").textContent=data.digest;
+  show("review",true);$("approve").disabled=false;
+  status("Intenção consultada. Leia o objetivo e os limites antes de decidir.");
+ }catch(e){resetReview();status("A intenção não pôde ser validada. Nenhuma delegação aprovada.",true)}
+ finally{busy=false;$("lookup").disabled=false}
+});
+$("approve").addEventListener("click",async()=>{
+ if(busy||!selected)return;
+ const current=selected;
+ if(Date.parse(current.expira)<=Date.now()+30000){resetReview();status("Intenção expirada ou próxima de expirar. Nenhum grant aprovado.",true);return}
+ if(!window.confirm("Confirmar aprovação pessoal da delegação TAR-0100 para o objetivo exibido? Esta ação é auditada e NÃO inicia missão."))return;
+ busy=true;$("approve").disabled=true;$("lookup").disabled=true;
+ try{
+  if(!await loggedIn())throw Error("sessao_invalida");
+  const {data,error}=await client.rpc("cc_t105_cont_grant_aprovar",{p_id:current.id,p_digest:current.digest});
+  if(error||!data?.ok||data.id!==current.id||data.codigo!=="TAR-0100"||data.aprovado!==true||data.revogado!==false)throw Error("grant_nao_confirmado");
+  resetReview();show("done",true);
+  $("receipt").textContent="Grant pessoal confirmado para a intenção "+current.id+". Consulte o recibo institucional. Nenhuma missão foi iniciada por esta página.";
+  status("Aprovação pessoal confirmada pelo servidor. Sem despacho automático.");
+ }catch(e){resetReview();status("A confirmação não foi comprovada. Consulte o estado com o canal oficial antes de tentar novamente.",true)}
+ finally{busy=false;$("lookup").disabled=false}
+});
+loggedIn().catch(()=>{show("need-login",true);status("Não foi possível verificar a sessão.",true)});
+</script></body></html>
