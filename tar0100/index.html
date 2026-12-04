@@ -70,6 +70,7 @@ details{margin-top:16px}summary{cursor:pointer;color:#1559a4;font-weight:600}
 <section id="result" hidden><h2>Decisão registrada</h2><p id="final"></p>
 <p class="muted">O Diretor poderá consultar o ID da autorização no banco institucional. Não é necessário enviar comprovantes por chat.</p></section>
 <p id="authorization-status" class="muted" hidden></p>
+<button type="button" class="secondary" id="retry-consent" hidden>Revalidar sessão e proposta</button>
 </main><script type="module">
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.119.2?bundle";
 const supabase=createClient("https://oelprjjqsdhgzjrxxnfy.supabase.co","sb_publishable_kS5V78LeIxqCQjPEq-oU0Q_7OQKU_bG",{
@@ -79,7 +80,7 @@ const status=el("status");let intent=null,busy=false,done=false,passwordUser=nul
 function show(id,value){el(id).hidden=!value}
 function msg(v,error=false){status.textContent=v;status.classList.toggle("error",error)}
 function safeText(v){return typeof v==="string"?v:String(v??"")}
-function setBusy(value){busy=value;for(const id of ["yes","no","logout","sign-in","save-password","show-password-login","return-password-settings"])el(id).disabled=value}
+function setBusy(value){busy=value;for(const id of ["yes","no","logout","sign-in","save-password","show-password-login","return-password-settings","retry-consent"])el(id).disabled=value}
 function renderScope(s){
  const fields=[
  ["Tarefa",s.codigo_tarefa],["Perfil",s.perfil_leitura],["Finalidade",s.escopo],
@@ -95,7 +96,7 @@ function renderScope(s){
  el("scope").append(ul);
 }
 async function load(){
- msg("Verificando sessão pessoal...");show("login",false);show("consent",false);show("result",false);show("password-settings",false);show("authorization-status",false);
+ msg("Verificando sessão pessoal...");show("login",false);show("consent",false);show("result",false);show("password-settings",false);show("authorization-status",false);show("retry-consent",false);
  show("show-password-login",false);show("return-password-settings",false);passwordUser=null;
  const {data:{user},error}=await supabase.auth.getUser();
  if(error||!user){show("login",true);msg("Autentique-se para conferir a proposta da TAR-0100.");return}
@@ -110,13 +111,9 @@ async function load(){
  if(prepError||!data?.ok){
   el("authorization-status").textContent="A autorização da TAR-0100 está indisponível nesta sessão. Você pode entrar novamente para consultar a proposta.";
   show("authorization-status",true);
-  if(passwordUser){
-   show("show-password-login",true);
-   msg("Defina uma nova senha para a conta autenticada ou vá para o login.");
-  }else{
-   show("login",true);
-   msg("Entre para consultar a proposta da TAR-0100.");
-  }
+  show("retry-consent",true);
+  show("login",true);
+  msg("Não foi possível preparar a proposta da TAR-0100. Nenhuma autorização foi registrada. Revalide a sessão ou entre novamente.",true);
   return
  }
  intent=data;
@@ -126,6 +123,7 @@ async function load(){
  el("identity").textContent="Usuário autenticado: "+safeText(user.email||"conta verificada");
  show("consent",true);msg("Leia o escopo completo e escolha CONFIRMAR ou RECUSAR.");
 }
+el("retry-consent").addEventListener("click",()=>{if(!busy)load().catch(()=>msg("Falha ao consultar proposta; nenhuma autorização registrada.",true))});
 el("show-password-login").addEventListener("click",()=>{
  if(busy)return;
  show("password-settings",false);
@@ -177,7 +175,7 @@ el("password-update").addEventListener("submit",async e=>{
   updated=true;
   intent=null;
   show("consent",false);
-  show("authorization-status",false);
+  show("authorization-status",false);show("retry-consent",false);
   show("password-settings",false);
   show("return-password-settings",false);
   const {data,error:loginError}=await supabase.auth.signInWithPassword({email:account.email,password});
