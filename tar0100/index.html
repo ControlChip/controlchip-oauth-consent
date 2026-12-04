@@ -1,0 +1,228 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><title>ControlChip | autorização pessoal TAR-0100 SEO</title><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://esm.sh https://*.esm.sh; style-src 'unsafe-inline'; connect-src https://oelprjjqsdhgzjrxxnfy.supabase.co https://esm.sh https://*.esm.sh; img-src 'self' data:; form-action 'self'; base-uri 'none'">
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;color-scheme:light}
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#142436;padding:32px 12px}
+main{max-width:660px;margin:auto;border:1px solid #d9e2ee;background:#fff;border-radius:14px;padding:26px;box-shadow:0 12px 32px #0d244019}
+h1{font-size:23px;margin:0 0 8px}h2{font-size:18px;margin:0 0 9px}
+p,li{line-height:1.45}label{display:block;margin:16px 0 6px;font-weight:600}
+input{width:100%;max-width:450px;padding:12px;border:1px solid #acbbce;border-radius:9px;font:inherit}
+button{font:inherit;font-weight:600;padding:11px 16px;border:0;border-radius:9px;background:#1559a4;color:#fff;cursor:pointer}
+button.secondary{background:#e7edf5;color:#223b52}button.warn{background:#953d2c}button:disabled{opacity:.5;cursor:default}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin:18px 0}
+.muted{font-size:14px;color:#607184}#status{border-radius:9px;padding:13px;background:#edf5fc}
+#status.error{background:#fff0e9;color:#832a16}
+#scope{line-height:1.7;padding:13px;background:#f4f7fb;border-radius:8px}
+code{word-break:break-all;font-size:12px}section{margin-top:20px}
+details{margin-top:16px}summary{cursor:pointer;color:#1559a4;font-weight:600}
+#authorization-status{margin-top:24px}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1>ControlChip — autorização pessoal</h1>
+<p class="muted">TAR-0100 • Consentimento pessoal para uma missão SEO exclusivamente de leitura e diagnóstico. Não inicia missão nem habilita o motor.</p>
+<p id="status" role="status">Verificando sessão...</p>
+<section id="login" hidden>
+<h2>Entrar com sua conta oficial</h2>
+<form id="password-login" method="post">
+<label for="password-email">E-mail</label>
+<input required type="email" id="password-email" autocomplete="username">
+<label for="password">Senha</label>
+<input required type="password" id="password" autocomplete="current-password">
+<div class="actions"><button id="sign-in" type="submit">Entrar com senha</button></div>
+</form>
+<button id="return-password-settings" type="button" class="secondary" hidden>Voltar para definir nova senha</button>
+<details>
+<summary>Usar código por e-mail</summary>
+<form id="send"><label for="email">E-mail para receber o código</label><input required type="email" id="email" autocomplete="email">
+<div class="actions"><button type="submit">Enviar autenticação</button></div></form>
+<form id="verify"><label for="otp">Código numérico recebido, se houver</label>
+<input id="otp" type="text" autocomplete="one-time-code" inputmode="numeric">
+<div class="actions"><button type="submit" class="secondary">Validar código</button></div></form>
+<p class="muted">Se receber um link, abra-o no mesmo navegador.</p>
+</details>
+</section>
+<section id="password-settings" hidden>
+<h2>Definir nova senha</h2>
+<p id="password-account" class="muted"></p>
+<form id="password-update" method="post">
+<label for="new-password">Nova senha</label>
+<input required type="password" id="new-password" autocomplete="new-password">
+<label for="confirm-password">Confirme a nova senha</label>
+<input required type="password" id="confirm-password" autocomplete="new-password">
+<div class="actions">
+<button id="save-password" type="submit">Salvar e verificar a senha</button>
+<button id="show-password-login" type="button" class="secondary" hidden>Ir para o login</button>
+</div>
+</form>
+</section>
+<section id="consent" hidden>
+<h2>Confira antes de decidir</h2>
+<p id="identity" class="muted"></p>
+<div id="scope"></div>
+<p class="muted">A confirmação registra autorização pessoal auditável por prazo limitado. NÃO libera automaticamente workflow, ferramentas adicionais ou operações comerciais.</p>
+<p class="muted">Digest SHA-256 do escopo: <code id="digest"></code></p>
+<p class="muted">Prazo da proposta: <span id="expiry"></span></p>
+<div class="actions"><button type="button" id="yes">CONFIRMAR TAR-0100</button>
+<button type="button" id="no" class="warn">RECUSAR</button>
+<button type="button" id="logout" class="secondary">Sair / trocar conta</button></div>
+</section>
+<section id="result" hidden><h2>Decisão registrada</h2><p id="final"></p>
+<p class="muted">O Diretor poderá consultar o ID da autorização no banco institucional. Não é necessário enviar comprovantes por chat.</p></section>
+<p id="authorization-status" class="muted" hidden></p>
+</main><script type="module">
+import {createClient} from "https://esm.sh/@supabase/supabase-js@2.119.2?bundle";
+const supabase=createClient("https://oelprjjqsdhgzjrxxnfy.supabase.co","sb_publishable_kS5V78LeIxqCQjPEq-oU0Q_7OQKU_bG",{
+auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:true,flowType:"pkce"}});
+const el=(id)=>document.getElementById(id);
+const status=el("status");let intent=null,busy=false,done=false,passwordUser=null;
+function show(id,value){el(id).hidden=!value}
+function msg(v,error=false){status.textContent=v;status.classList.toggle("error",error)}
+function safeText(v){return typeof v==="string"?v:String(v??"")}
+function setBusy(value){busy=value;for(const id of ["yes","no","logout","sign-in","save-password","show-password-login","return-password-settings"])el(id).disabled=value}
+function renderScope(s){
+ const fields=[
+ ["Tarefa",s.codigo_tarefa],["Perfil",s.perfil_leitura],["Finalidade",s.escopo],
+ ["Modelo",s.modelo],["Ferramentas",Array.isArray(s.ferramentas)?s.ferramentas.join(", "):""],
+ ["Máximo de missões",s.max_missoes],["Máximo de turnos",s.max_turnos],
+ ["Máximo de chamadas",s.max_chamadas],["Máximo de disparos",s.max_disparos],
+ ["Teto da missão (USD)",s.teto_usd],["Alterar backlinks",s.alterar_backlinks?"SIM":"NÃO"],
+ ["Publicar conteúdo",s.publicar_conteudo?"SIM":"NÃO"],
+ ["Alterar o site",s.alterar_site?"SIM":"NÃO"]];
+ el("scope").replaceChildren();
+ const ul=document.createElement("ul");for(const [k,v] of fields){
+ const li=document.createElement("li");li.textContent=k+": "+safeText(v);ul.append(li)}
+ el("scope").append(ul);
+}
+async function load(){
+ msg("Verificando sessão pessoal...");show("login",false);show("consent",false);show("result",false);show("password-settings",false);show("authorization-status",false);
+ show("show-password-login",false);show("return-password-settings",false);passwordUser=null;
+ const {data:{user},error}=await supabase.auth.getUser();
+ if(error||!user){show("login",true);msg("Autentique-se para conferir a proposta da TAR-0100.");return}
+ if(user.email){
+  passwordUser={id:user.id,email:user.email};
+  el("password-account").textContent="Conta autenticada: "+user.email;
+  el("password-email").value=user.email;
+  // Não mostrar formulário de redefinição enquanto o consentimento é preparado.
+ }
+ msg("Validando o escopo com o servidor...");
+ const {data,error:prepError}=await supabase.rpc("cc_t119_t100_pessoal_preparar");
+ if(prepError||!data?.ok){
+  el("authorization-status").textContent="A autorização da TAR-0100 está indisponível nesta sessão. Você pode entrar novamente para consultar a proposta.";
+  show("authorization-status",true);
+  if(passwordUser){
+   show("show-password-login",true);
+   msg("Defina uma nova senha para a conta autenticada ou vá para o login.");
+  }else{
+   show("login",true);
+   msg("Entre para consultar a proposta da TAR-0100.");
+  }
+  return
+ }
+ intent=data;
+ renderScope(data.escopo);
+ el("digest").textContent=safeText(data.digest);
+ el("expiry").textContent=new Date(data.expira_em).toLocaleString("pt-BR");
+ el("identity").textContent="Usuário autenticado: "+safeText(user.email||"conta verificada");
+ show("consent",true);msg("Leia o escopo completo e escolha CONFIRMAR ou RECUSAR.");
+}
+el("show-password-login").addEventListener("click",()=>{
+ if(busy)return;
+ show("password-settings",false);
+ show("login",true);
+ show("return-password-settings",true);
+ msg("Entre com seu e-mail e senha.");
+});
+el("return-password-settings").addEventListener("click",()=>{
+ if(busy||!passwordUser)return;
+ el("password").value="";
+ show("login",false);
+ show("password-settings",true);
+ msg("Defina uma nova senha para a conta autenticada.");
+});
+el("password-login").addEventListener("submit",async e=>{
+ e.preventDefault();
+ if(busy)return;
+ setBusy(true);msg("Verificando e-mail e senha...");
+ const email=el("password-email").value.trim();
+ const password=el("password").value;
+ el("password").value="";
+ try{
+  const {error}=await supabase.auth.signInWithPassword({email,password});
+  if(error){msg("Não foi possível entrar com esse e-mail e senha.",true);return}
+  await load();
+ }catch{msg("Não foi possível concluir a verificação da sessão.",true)}
+ finally{setBusy(false)}
+});
+el("password-update").addEventListener("submit",async e=>{
+ e.preventDefault();
+ if(busy||!passwordUser)return;
+ const account=passwordUser;
+ const password=el("new-password").value;
+ const confirmation=el("confirm-password").value;
+ el("new-password").value="";
+ el("confirm-password").value="";
+ if(!password||password!==confirmation){msg("Digite a mesma nova senha nos dois campos.",true);return}
+ setBusy(true);msg("Atualizando a senha da conta autenticada...");
+ let updated=false;
+ try{
+  const {data:{user},error:sessionError}=await supabase.auth.getUser();
+  if(sessionError||user?.id!==account.id||user.email!==account.email){
+   show("password-settings",false);msg("A sessão mudou. Recarregue a página e confira a conta autenticada.",true);return;
+  }
+  const {error}=await supabase.auth.updateUser({password});
+  if(error){
+   msg(error.code==="weak_password"?"A senha não atende às regras do projeto. Escolha outra senha.":"O Supabase não aceitou a atualização da senha.",true);return;
+  }
+  updated=true;
+  intent=null;
+  show("consent",false);
+  show("authorization-status",false);
+  show("password-settings",false);
+  show("return-password-settings",false);
+  const {data,error:loginError}=await supabase.auth.signInWithPassword({email:account.email,password});
+  if(loginError||data.user?.id!==account.id||!data.session)throw new Error("password_verification_failed");
+  show("login",false);
+  msg("Senha atualizada e login com e-mail e senha verificado. Recarregue a página para voltar à autorização.");
+ }catch{
+  if(updated)show("login",true);
+  msg(updated?"Senha atualizada. Use Entrar com senha para concluir a verificação.":"Não foi possível confirmar a atualização da senha.",true);
+ }finally{setBusy(false)}
+});
+el("send").addEventListener("submit",async e=>{
+ e.preventDefault();if(busy)return;setBusy(true);msg("Enviando autenticação...");
+ try{const email=el("email").value.trim();if(!email)throw new Error("E-mail necessário");
+ const {error}=await supabase.auth.signInWithOtp({email,options:{
+   shouldCreateUser:false,emailRedirectTo:location.origin+location.pathname}});
+ if(error)throw error;
+ msg("Verifique seu e-mail. Se receber um código, valide abaixo. Se receber um link, abra no mesmo navegador.");
+ }catch{msg("Não foi possível enviar a autenticação.",true)}finally{setBusy(false)}
+});
+el("verify").addEventListener("submit",async e=>{
+ e.preventDefault();if(busy)return;setBusy(true);msg("Verificando código...");
+ try{const email=el("email").value.trim(),token=el("otp").value.trim();
+ if(!email||!token)throw new Error("Dados ausentes");
+ const {error}=await supabase.auth.verifyOtp({email,token,type:"email"});
+ if(error)throw error;await load();
+ }catch{msg("Código não aceito ou sessão não validada.",true)}finally{el("otp").value="";setBusy(false)}
+});
+async function decide(action){
+ if(!intent||busy||done)return;
+ setBusy(true);msg("Registrando decisão pessoal...");
+ try{
+ const {data,error}=await supabase.rpc("cc_t119_t100_pessoal_decidir",{
+  p_intent:intent.intent_id,p_digest:intent.digest,p_decisao:action,p_request:crypto.randomUUID()});
+ if(error||!data?.ok||data.status!==action)throw new Error("decision_failed");
+ done=true;show("consent",false);show("result",true);
+ el("final").textContent=action==="CONFIRMAR"?
+  "Autorização pessoal confirmada. ID V2: "+safeText(data.aprovacao_v2_id):
+  "Proposta recusada. Nenhuma autorização operacional foi criada.";
+ msg("Decisão registrada. Nenhum workflow foi iniciado.");
+ }catch{msg("Decisão não concluída. Ela pode ter expirado ou sido registrada anteriormente. Não repita a confirmação sem conferir o estado institucional.",true)}
+ finally{setBusy(false)}
+}
+el("yes").addEventListener("click",()=>decide("CONFIRMAR"));
+el("no").addEventListener("click",()=>decide("RECUSAR"));
+el("logout").addEventListener("click",async()=>{await supabase.auth.signOut();intent=null;done=false;await load()});
+load().catch(()=>msg("Não foi possível validar a sessão.",true));
+</script></body></html>
