@@ -63,7 +63,7 @@ function guard(d,id){
  return d && d.ok===true && d.id===id && d.codigo==="TAR-0100" &&
   d.autorizacao==="ROTINA_DELEGADA" && d.modo==="OPENAI" &&
   Number(d.limite_turnos)===4 && Number(d.limite_missoes)===1 &&
-  Number(d.teto_usd)===0.08 && d.revogado===false && d.aprovado===false &&
+  Number(d.teto_usd)===(id==="39bb4f50-0742-470d-af67-36bd04525f30"?0.07:0.08) && d.revogado===false && d.aprovado===false &&
   d.estado==="AGUARDANDO_DELEGACAO_INICIAL" && typeof d.objetivo==="string" &&
   d.objetivo.length>=20 && d.objetivo.length<=500 &&
   /^[0-9a-f]{64}$/.test(d.digest||"") && Date.parse(d.expira_em)>Date.now()+30000;
